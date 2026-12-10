@@ -24,7 +24,6 @@ export interface ToolbarSettings {
   isOptedInToEnhancedAnalytics: boolean;
   isOptedInToSessionReplay: boolean;
   includeDeprecatedFlags: boolean;
-  includeArchivedFlags: boolean;
 }
 
 export const DEFAULT_SETTINGS: ToolbarSettings = {
@@ -36,7 +35,6 @@ export const DEFAULT_SETTINGS: ToolbarSettings = {
   isOptedInToEnhancedAnalytics: false,
   isOptedInToSessionReplay: false,
   includeDeprecatedFlags: false,
-  includeArchivedFlags: false,
 };
 
 /**
@@ -138,26 +136,6 @@ export function loadIncludeDeprecatedFlags(): boolean {
   } catch (error) {
     console.warn('Failed to load includeDeprecatedFlags from localStorage:', error);
     return DEFAULT_SETTINGS.includeDeprecatedFlags;
-  }
-}
-
-export function saveIncludeArchivedFlags(include: boolean): void {
-  updateSetting('includeArchivedFlags', include);
-}
-
-export function loadIncludeArchivedFlags(): boolean {
-  try {
-    const stored = localStorage.getItem(TOOLBAR_STORAGE_KEYS.SETTINGS);
-    if (!stored) {
-      return DEFAULT_SETTINGS.includeArchivedFlags;
-    }
-    const parsed = JSON.parse(stored) as Partial<ToolbarSettings>;
-    return typeof parsed.includeArchivedFlags === 'boolean'
-      ? parsed.includeArchivedFlags
-      : DEFAULT_SETTINGS.includeArchivedFlags;
-  } catch (error) {
-    console.warn('Failed to load includeArchivedFlags from localStorage:', error);
-    return DEFAULT_SETTINGS.includeArchivedFlags;
   }
 }
 

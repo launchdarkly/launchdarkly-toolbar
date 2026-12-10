@@ -15,12 +15,6 @@ const FLAG_LIFECYCLE_DEPRECATED: FilterOption = {
   description: 'Show deprecated flags',
 };
 
-const FLAG_LIFECYCLE_ARCHIVED: FilterOption = {
-  id: 'lifecycle_archived',
-  label: 'Include archived',
-  description: 'Show archived flags',
-};
-
 interface FilterOptionItemProps {
   option: FilterOption;
   isActive: boolean;
@@ -56,18 +50,12 @@ const FilterOverlayContent = memo(function FilterOverlayContent({ subtab, onClos
   const overlayRef = useRef<HTMLDivElement>(null);
   const { getActiveFilters, getFilterConfig, toggleFilter, resetFilters, hasActiveNonDefaultFilters } = useFilters();
   const analytics = useAnalytics();
-  const {
-    includeDeprecatedFlags,
-    includeArchivedFlags,
-    handleToggleIncludeDeprecatedFlags,
-    handleToggleIncludeArchivedFlags,
-    resetFlagLifecycleFilters,
-  } = useToolbarState();
+  const { includeDeprecatedFlags, handleToggleIncludeDeprecatedFlags, resetFlagLifecycleFilters } = useToolbarState();
 
   const config = getFilterConfig(subtab);
   const activeFilters = getActiveFilters(subtab);
   const hasChipNonDefaultFilters = hasActiveNonDefaultFilters(subtab);
-  const hasLifecycleNonDefault = subtab === 'flags' && (includeDeprecatedFlags || includeArchivedFlags);
+  const hasLifecycleNonDefault = subtab === 'flags' && includeDeprecatedFlags;
   const hasNonDefaultFilters = hasChipNonDefaultFilters || hasLifecycleNonDefault;
 
   const handleToggle = useCallback(
@@ -89,14 +77,8 @@ const FilterOverlayContent = memo(function FilterOverlayContent({ subtab, onClos
   const handleToggleDeprecated = useCallback(() => {
     const next = !includeDeprecatedFlags;
     handleToggleIncludeDeprecatedFlags();
-    analytics.trackFlagLifecycleFilterChange('deprecated', next);
+    analytics.trackIncludeDeprecatedFlagsChange(next);
   }, [includeDeprecatedFlags, handleToggleIncludeDeprecatedFlags, analytics]);
-
-  const handleToggleArchived = useCallback(() => {
-    const next = !includeArchivedFlags;
-    handleToggleIncludeArchivedFlags();
-    analytics.trackFlagLifecycleFilterChange('archived', next);
-  }, [includeArchivedFlags, handleToggleIncludeArchivedFlags, analytics]);
 
   // Close on escape key
   useEffect(() => {
@@ -170,11 +152,6 @@ const FilterOverlayContent = memo(function FilterOverlayContent({ subtab, onClos
                 isActive={includeDeprecatedFlags}
                 onToggle={handleToggleDeprecated}
               />
-              <FilterOptionItem
-                option={FLAG_LIFECYCLE_ARCHIVED}
-                isActive={includeArchivedFlags}
-                onToggle={handleToggleArchived}
-              />
             </>
           ) : null}
         </div>
@@ -197,7 +174,7 @@ export function FilterButton({ className }: FilterButtonProps) {
     toggleFilterOverlay,
     closeFilterOverlay,
   } = useFilters();
-  const { includeDeprecatedFlags, includeArchivedFlags } = useToolbarState();
+  const { includeDeprecatedFlags } = useToolbarState();
 
   const subtab = activeSubtab as SubTab;
 
@@ -208,10 +185,9 @@ export function FilterButton({ className }: FilterButtonProps) {
 
   const activeFilters = getActiveFilters(subtab);
   const chipCount = activeFilters.has('all') ? 0 : activeFilters.size;
-  const lifecycleCount = subtab === 'flags' ? (includeDeprecatedFlags ? 1 : 0) + (includeArchivedFlags ? 1 : 0) : 0;
+  const lifecycleCount = subtab === 'flags' ? (includeDeprecatedFlags ? 1 : 0) : 0;
   const filterCount = chipCount + lifecycleCount;
-  const hasAnyNonDefaultFilters =
-    hasActiveNonDefaultFilters(subtab) || (subtab === 'flags' && (includeDeprecatedFlags || includeArchivedFlags));
+  const hasAnyNonDefaultFilters = hasActiveNonDefaultFilters(subtab) || (subtab === 'flags' && includeDeprecatedFlags);
 
   return (
     <div className={styles.container}>

@@ -191,9 +191,9 @@ export class ToolbarAnalytics {
     });
   }
 
-  trackFlagLifecycleFilterChange(kind: 'deprecated' | 'archived', enabled: boolean): void {
+  trackIncludeDeprecatedFlagsChange(enabled: boolean): void {
     this.track(EVENTS.FILTER_CHANGED, {
-      filter: kind === 'deprecated' ? 'lifecycle_deprecated' : 'lifecycle_archived',
+      filter: 'lifecycle_deprecated',
       action: enabled ? 'selected' : 'deselected',
     });
   }

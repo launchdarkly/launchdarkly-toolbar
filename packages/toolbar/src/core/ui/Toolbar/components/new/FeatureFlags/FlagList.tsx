@@ -23,7 +23,7 @@ import * as styles from './FlagList.module.css.ts';
 // Dev Server Mode Component
 function DevServerFlagList() {
   const { state, setOverride, clearOverride } = useDevServerContext();
-  const { reloadOnFlagChangeIsEnabled, includeDeprecatedFlags, includeArchivedFlags } = useToolbarState();
+  const { reloadOnFlagChangeIsEnabled, includeDeprecatedFlags } = useToolbarState();
   const { searchTerms } = useTabSearchContext();
   const searchTerm = useMemo(() => searchTerms['flags'] || '', [searchTerms]);
   const { activeFilters } = useSubtabFilters('flags');
@@ -45,14 +45,13 @@ function DevServerFlagList() {
       isOverridden: flag.isOverridden,
       type: flag.type,
       availableVariations: flag.availableVariations,
-      archived: flag.archived,
       deprecated: flag.deprecated,
     }));
   }, [allFlags]);
 
   const lifecycleEligibleCount = useMemo(
-    () => countLifecycleEligibleFlags(normalizedFlags, includeDeprecatedFlags, includeArchivedFlags),
-    [normalizedFlags, includeDeprecatedFlags, includeArchivedFlags],
+    () => countLifecycleEligibleFlags(normalizedFlags, includeDeprecatedFlags),
+    [normalizedFlags, includeDeprecatedFlags],
   );
 
   // Filter flags based on search term and active filters
@@ -93,8 +92,8 @@ function DevServerFlagList() {
   }, [normalizedFlags, searchTerm, activeFilters, isStarred]);
 
   const lifecycleFilteredIndices = useMemo(
-    () => filterIndicesByLifecycle(filteredFlagIndices, normalizedFlags, includeDeprecatedFlags, includeArchivedFlags),
-    [filteredFlagIndices, normalizedFlags, includeDeprecatedFlags, includeArchivedFlags],
+    () => filterIndicesByLifecycle(filteredFlagIndices, normalizedFlags, includeDeprecatedFlags),
+    [filteredFlagIndices, normalizedFlags, includeDeprecatedFlags],
   );
 
   const virtualizer = useVirtualizer({
@@ -173,7 +172,7 @@ function DevServerFlagList() {
         </div>
         <GenericHelpText
           title="No live flags match"
-          subtitle="Turn on “Include deprecated” or “Include archived” in Filters to see those flags"
+          subtitle="Turn on “Include deprecated” in Filters to see those flags"
         />
       </div>
     );
@@ -237,7 +236,7 @@ function DevServerFlagList() {
 // SDK Mode Component
 function SdkFlagList() {
   const { flags, setOverride, removeOverride } = useFlagSdkOverrideContext();
-  const { reloadOnFlagChangeIsEnabled, includeDeprecatedFlags, includeArchivedFlags } = useToolbarState();
+  const { reloadOnFlagChangeIsEnabled, includeDeprecatedFlags } = useToolbarState();
   const { searchTerms } = useTabSearchContext();
   const searchTerm = useMemo(() => searchTerms['flags'] || '', [searchTerms]);
   const { activeFilters } = useSubtabFilters('flags');
@@ -259,14 +258,13 @@ function SdkFlagList() {
       isOverridden: flag.isOverridden,
       type: flag.type,
       availableVariations: flag.availableVariations,
-      archived: flag.archived,
       deprecated: flag.deprecated,
     }));
   }, [allFlags]);
 
   const lifecycleEligibleCount = useMemo(
-    () => countLifecycleEligibleFlags(normalizedFlags, includeDeprecatedFlags, includeArchivedFlags),
-    [normalizedFlags, includeDeprecatedFlags, includeArchivedFlags],
+    () => countLifecycleEligibleFlags(normalizedFlags, includeDeprecatedFlags),
+    [normalizedFlags, includeDeprecatedFlags],
   );
 
   // Filter flags based on search term and active filters
@@ -307,8 +305,8 @@ function SdkFlagList() {
   }, [normalizedFlags, searchTerm, activeFilters, isStarred]);
 
   const lifecycleFilteredIndices = useMemo(
-    () => filterIndicesByLifecycle(filteredFlagIndices, normalizedFlags, includeDeprecatedFlags, includeArchivedFlags),
-    [filteredFlagIndices, normalizedFlags, includeDeprecatedFlags, includeArchivedFlags],
+    () => filterIndicesByLifecycle(filteredFlagIndices, normalizedFlags, includeDeprecatedFlags),
+    [filteredFlagIndices, normalizedFlags, includeDeprecatedFlags],
   );
 
   const virtualizer = useVirtualizer({
@@ -387,7 +385,7 @@ function SdkFlagList() {
         </div>
         <GenericHelpText
           title="No live flags match"
-          subtitle="Turn on “Include deprecated” or “Include archived” in Filters to see those flags"
+          subtitle="Turn on “Include deprecated” in Filters to see those flags"
         />
       </div>
     );
