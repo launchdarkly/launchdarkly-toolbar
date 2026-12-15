@@ -6,7 +6,8 @@ import type { DevServerProjectResponse } from './DevServerClient';
 export class FlagStateManager {
   private devServerClient: DevServerClient;
   private listeners: Set<(flags: Record<string, EnhancedFlag>) => void> = new Set();
-  private apiFlags: ApiFlag[] = [];
+  private apiFlags?: ApiFlag[];
+  private latestProjectData?: DevServerProjectResponse;
 
   constructor(devServerClient: DevServerClient) {
     this.devServerClient = devServerClient;
@@ -21,11 +22,12 @@ export class FlagStateManager {
   }
 
   getEnhancedFlagsFromDevServerData(devServerData: DevServerProjectResponse): Record<string, EnhancedFlag> {
+    this.latestProjectData = devServerData;
     const enhancedFlags: Record<string, EnhancedFlag> = {};
 
     // First, create a map of API flags for quick lookup
     const apiFlagsMap = new Map<string, ApiFlag>();
-    this.apiFlags.forEach((apiFlag) => {
+    this.apiFlags?.forEach((apiFlag) => {
       apiFlagsMap.set(apiFlag.key, apiFlag);
     });
 
@@ -93,8 +95,18 @@ export class FlagStateManager {
     await this.notifyListeners();
   }
 
+  setInitialApiFlags(apiFlags: ApiFlag[]): void {
+    // A manual or source refresh can finish before the shared initial request.
+    if (!this.apiFlags) this.setApiFlags(apiFlags);
+  }
+
   setApiFlags(apiFlags: ApiFlag[]): void {
     this.apiFlags = apiFlags;
+    // Use the most recent snapshot, including overrides made since the last poll.
+    if (this.latestProjectData) {
+      const flags = this.getEnhancedFlagsFromDevServerData(this.latestProjectData);
+      this.listeners.forEach((listener) => listener(flags));
+    }
   }
 
   subscribe(listener: (flags: Record<string, EnhancedFlag>) => void): () => void {

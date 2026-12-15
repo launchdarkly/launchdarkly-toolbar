@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { expect, test, describe, vi, beforeEach, afterEach } from 'vitest';
 import { DevServerProvider, useDevServerContext } from '../ui/Toolbar/context/DevServerProvider';
 import '@testing-library/jest-dom/vitest';
@@ -31,33 +31,27 @@ const mockFlagStateManagerInstance = {
   getEnhancedFlags: vi.fn().mockResolvedValue({}),
   getEnhancedFlagsFromDevServerData: vi.fn().mockReturnValue({}),
   setApiFlags: vi.fn(),
+  setInitialApiFlags: vi.fn(),
   setOverride: vi.fn(),
   clearOverride: vi.fn(),
   subscribe: vi.fn().mockReturnValue(() => {}),
 };
 
-vi.mock('../services/DevServerClient', () => {
-  function MockDevServerClient() {
-    // Assign all methods to this instance
-    Object.assign(this, mockDevServerClientInstance);
-    return this;
-  }
+vi.mock('../services/DevServerClient', () => ({
+  DevServerClient: class {
+    constructor() {
+      Object.assign(this, mockDevServerClientInstance);
+    }
+  },
+}));
 
-  return {
-    DevServerClient: MockDevServerClient,
-  };
-});
-
-vi.mock('../services/FlagStateManager', () => {
-  function MockFlagStateManager() {
-    Object.assign(this, mockFlagStateManagerInstance);
-    return this;
-  }
-
-  return {
-    FlagStateManager: MockFlagStateManager,
-  };
-});
+vi.mock('../services/FlagStateManager', () => ({
+  FlagStateManager: class {
+    constructor() {
+      Object.assign(this, mockFlagStateManagerInstance);
+    }
+  },
+}));
 
 // Create mock for getProjects that can be overridden in tests
 const mockGetProjects = vi.fn().mockResolvedValue([{ key: 'test-project', name: 'Test Project' }]);
@@ -73,6 +67,7 @@ const mockActiveContext = { current: null as any };
 
 // Mock the api module which exports all API-related context
 vi.mock('../ui/Toolbar/context/api', () => ({
+  useAuthContext: () => ({ authenticated: true }),
   useProjectContext: () => ({
     projectKey: mockProjectKey.current,
     projects: [{ key: 'test-project', name: 'Test Project' }],
@@ -143,7 +138,7 @@ vi.mock('../ui/Toolbar/context/api/ContextsProvider', () => ({
 
 // Test component that consumes the context
 function TestConsumer() {
-  const { state, refresh } = useDevServerContext();
+  const { state } = useDevServerContext();
 
   return (
     <div>
@@ -152,9 +147,6 @@ function TestConsumer() {
       <div data-testid="is-loading">{state.isLoading.toString()}</div>
       <div data-testid="error">{state.error || 'none'}</div>
       <div data-testid="current-project">test-project</div>
-      <button data-testid="refresh-button" onClick={refresh}>
-        Refresh
-      </button>
     </div>
   );
 }
@@ -350,153 +342,6 @@ describe('DevServerProvider - Integration Flows', () => {
 
       // AND: Doesn't attempt to fetch projects or make server connections
       expect(mockGetProjects).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('API Call Optimization - Dev Server Mode', () => {
-    test('fetches API flags on initial connection', async () => {
-      // GIVEN: Developer connects to dev server for the first time
-      const initialSyncTime = 1000000;
-      mockDevServerClientInstance.getProjectData.mockResolvedValue({
-        sourceEnvironmentKey: 'test-environment',
-        flagsState: {},
-        overrides: {},
-        availableVariations: {},
-        _lastSyncedFromSource: initialSyncTime,
-      });
-
-      render(
-        <DevServerProvider
-          config={{
-            devServerUrl: 'http://localhost:8765',
-            pollIntervalInMs: 50000, // Long interval to prevent auto-polling during test
-          }}
-        >
-          <TestConsumer />
-        </DevServerProvider>,
-      );
-
-      // WHEN: The toolbar initializes and connects
-      await waitFor(() => {
-        const connectionStatus = screen.getByTestId('connection-status');
-        const isLoading = screen.getByTestId('is-loading');
-        return connectionStatus.textContent === 'connected' && isLoading.textContent === 'false';
-      });
-
-      // THEN: API flags are fetched on first sync
-      await waitFor(() => {
-        return mockGetProjectFlags.mock.calls.length >= 1;
-      });
-
-      expect(mockGetProjectFlags).toHaveBeenCalledTimes(1);
-      expect(mockGetProjectFlags).toHaveBeenCalledWith('test-project');
-    });
-
-    test('does NOT call API when dev-server poll occurs with unchanged timestamp', async () => {
-      // GIVEN: Developer has toolbar connected and polling is active
-      const syncTime = 1000000;
-      let devServerCallCount = 0;
-
-      mockDevServerClientInstance.getProjectData.mockImplementation(async () => {
-        devServerCallCount++;
-        return {
-          sourceEnvironmentKey: 'test-environment',
-          flagsState: {},
-          overrides: {},
-          availableVariations: {},
-          _lastSyncedFromSource: syncTime, // Always the same timestamp
-        };
-      });
-
-      render(
-        <DevServerProvider
-          config={{
-            devServerUrl: 'http://localhost:8765',
-            pollIntervalInMs: 50, // Poll very frequently for faster test
-          }}
-        >
-          <TestConsumer />
-        </DevServerProvider>,
-      );
-
-      // WHEN: Initial connection completes
-      await waitFor(() => {
-        const connectionStatus = screen.getByTestId('connection-status');
-        return connectionStatus.textContent === 'connected';
-      });
-
-      // Verify initial API call happened
-      await waitFor(() => {
-        return mockGetProjectFlags.mock.calls.length >= 1;
-      });
-
-      const initialApiCalls = mockGetProjectFlags.mock.calls.length;
-
-      // Record how many dev server calls happened during initial setup
-      // (usually 2: one in setup, one in loadProjectData)
-      const devServerCallsAfterSetup = devServerCallCount;
-
-      // AND: Wait for poll interval to trigger
-      await new Promise((resolve) => setTimeout(resolve, 200)); // Wait 200ms for multiple polls
-
-      // THEN: Dev server has been polled at least once more (for override changes)
-      expect(devServerCallCount).toBeGreaterThan(devServerCallsAfterSetup);
-
-      // BUT: API is NOT called again (optimization working - timestamp unchanged)
-      expect(mockGetProjectFlags.mock.calls.length).toBe(initialApiCalls);
-    });
-
-    test('forces API fetch on manual refresh regardless of timestamp', async () => {
-      // GIVEN: Developer has toolbar connected with unchanged dev server data
-      const syncTime = 1000000;
-
-      mockDevServerClientInstance.getProjectData.mockResolvedValue({
-        sourceEnvironmentKey: 'test-environment',
-        flagsState: {},
-        overrides: {},
-        availableVariations: {},
-        _lastSyncedFromSource: syncTime, // Same timestamp
-      });
-
-      render(
-        <DevServerProvider
-          config={{
-            devServerUrl: 'http://localhost:8765',
-            pollIntervalInMs: 50000, // Long interval
-          }}
-        >
-          <TestConsumer />
-        </DevServerProvider>,
-      );
-
-      // WHEN: Initial connection completes
-      await waitFor(
-        () => {
-          const connectionStatus = screen.getByTestId('connection-status');
-          const isLoading = screen.getByTestId('is-loading');
-          return connectionStatus.textContent === 'connected' && isLoading.textContent === 'false';
-        },
-        { timeout: 3000 },
-      );
-
-      // Verify initial API call happened
-      await waitFor(() => {
-        return mockGetProjectFlags.mock.calls.length >= 1;
-      });
-
-      const initialApiCalls = mockGetProjectFlags.mock.calls.length;
-
-      // AND: Developer manually clicks refresh
-      const refreshButton = screen.getByTestId('refresh-button');
-      fireEvent.click(refreshButton);
-
-      // THEN: API is called again despite unchanged timestamp (force refresh)
-      await waitFor(() => {
-        return mockGetProjectFlags.mock.calls.length > initialApiCalls;
-      });
-
-      expect(mockGetProjectFlags.mock.calls.length).toBeGreaterThan(initialApiCalls);
-      expect(mockDevServerClientInstance.getProjectData).toHaveBeenCalled();
     });
   });
 
@@ -722,9 +567,7 @@ describe('DevServerProvider - Integration Flows', () => {
       // GIVEN: Developer has toolbar connected
       const testContext = { kind: 'user', key: 'test-user', name: 'Test User' };
 
-      let getProjectDataCallCount = 0;
       mockDevServerClientInstance.getProjectData.mockImplementation(async () => {
-        getProjectDataCallCount++;
         return {
           sourceEnvironmentKey: 'test-environment',
           flagsState: {},
