@@ -20,6 +20,32 @@ import { VIRTUALIZATION } from '../../../constants';
 import { countLifecycleEligibleFlags, filterIndicesByLifecycle } from './flagLifecycleFilter';
 import * as styles from './FlagList.module.css.ts';
 
+function useFlagVirtualizer(flags: readonly NormalizedFlag[], indices: readonly number[]) {
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const getScrollElement = useCallback(() => scrollContainerRef.current, []);
+
+  const getFlagAtIndex = useCallback(
+    (index: number) => {
+      const flagIndex = indices[index];
+      return flagIndex === undefined ? undefined : flags[flagIndex];
+    },
+    [flags, indices],
+  );
+
+  // Keep editor state attached to the flag when filtering moves it to a different row.
+  const getItemKey = useCallback((index: number) => getFlagAtIndex(index)?.key ?? index, [getFlagAtIndex]);
+
+  const virtualizer = useVirtualizer({
+    count: indices.length,
+    getItemKey,
+    getScrollElement,
+    estimateSize: () => VIRTUALIZATION.ITEM_HEIGHT + VIRTUALIZATION.GAP,
+    overscan: VIRTUALIZATION.OVERSCAN,
+  });
+
+  return { scrollContainerRef, virtualizer, getFlagAtIndex };
+}
+
 // Dev Server Mode Component
 function DevServerFlagList() {
   const { state, setOverride, clearOverride } = useDevServerContext();
@@ -29,9 +55,6 @@ function DevServerFlagList() {
   const { activeFilters } = useSubtabFilters('flags');
   const { isStarred } = useStarredFlags();
   const analytics = useAnalytics();
-
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const getScrollElement = useCallback(() => scrollContainerRef.current, []);
 
   // Get all flags
   const allFlags = useMemo(() => Object.values(state.flags) as EnhancedFlag[], [state.flags]);
@@ -96,12 +119,10 @@ function DevServerFlagList() {
     [filteredFlagIndices, normalizedFlags, includeDeprecatedFlags],
   );
 
-  const virtualizer = useVirtualizer({
-    count: lifecycleFilteredIndices.length,
-    getScrollElement,
-    estimateSize: () => VIRTUALIZATION.ITEM_HEIGHT + VIRTUALIZATION.GAP,
-    overscan: VIRTUALIZATION.OVERSCAN,
-  });
+  const { scrollContainerRef, virtualizer, getFlagAtIndex } = useFlagVirtualizer(
+    normalizedFlags,
+    lifecycleFilteredIndices,
+  );
 
   const handleHeightChange = useCallback(
     (index: number, height: number) => {
@@ -198,11 +219,7 @@ function DevServerFlagList() {
           }}
         >
           {virtualizer.getVirtualItems().map((virtualItem) => {
-            const flagIndex = lifecycleFilteredIndices[virtualItem.index];
-            if (flagIndex === undefined) return null;
-
-            const normalizedFlag = normalizedFlags[flagIndex];
-
+            const normalizedFlag = getFlagAtIndex(virtualItem.index);
             if (!normalizedFlag) return null;
 
             return (
@@ -242,9 +259,6 @@ function SdkFlagList() {
   const { activeFilters } = useSubtabFilters('flags');
   const { isStarred } = useStarredFlags();
   const analytics = useAnalytics();
-
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const getScrollElement = useCallback(() => scrollContainerRef.current, []);
 
   // Get all flags
   const allFlags = useMemo(() => Object.values(flags) as LocalFlag[], [flags]);
@@ -309,12 +323,10 @@ function SdkFlagList() {
     [filteredFlagIndices, normalizedFlags, includeDeprecatedFlags],
   );
 
-  const virtualizer = useVirtualizer({
-    count: lifecycleFilteredIndices.length,
-    getScrollElement,
-    estimateSize: () => VIRTUALIZATION.ITEM_HEIGHT + VIRTUALIZATION.GAP,
-    overscan: VIRTUALIZATION.OVERSCAN,
-  });
+  const { scrollContainerRef, virtualizer, getFlagAtIndex } = useFlagVirtualizer(
+    normalizedFlags,
+    lifecycleFilteredIndices,
+  );
 
   const handleOverride = useCallback(
     (flagKey: string, value: any) => {
@@ -411,11 +423,7 @@ function SdkFlagList() {
           }}
         >
           {virtualizer.getVirtualItems().map((virtualItem) => {
-            const flagIndex = lifecycleFilteredIndices[virtualItem.index];
-            if (flagIndex === undefined) return null;
-
-            const normalizedFlag = normalizedFlags[flagIndex];
-
+            const normalizedFlag = getFlagAtIndex(virtualItem.index);
             if (!normalizedFlag) return null;
 
             return (
