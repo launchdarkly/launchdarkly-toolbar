@@ -17,20 +17,44 @@ import { NormalizedFlag } from './types';
 import { EnhancedFlag } from '../../../../../types/devServer';
 import { GenericHelpText } from '../../GenericHelpText';
 import { VIRTUALIZATION } from '../../../constants';
+import { countLifecycleEligibleFlags, filterIndicesByLifecycle } from './flagLifecycleFilter';
 import * as styles from './FlagList.module.css.ts';
+
+function useFlagVirtualizer(flags: readonly NormalizedFlag[], indices: readonly number[]) {
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const getScrollElement = useCallback(() => scrollContainerRef.current, []);
+
+  const getFlagAtIndex = useCallback(
+    (index: number) => {
+      const flagIndex = indices[index];
+      return flagIndex === undefined ? undefined : flags[flagIndex];
+    },
+    [flags, indices],
+  );
+
+  // Keep editor state attached to the flag when filtering moves it to a different row.
+  const getItemKey = useCallback((index: number) => getFlagAtIndex(index)?.key ?? index, [getFlagAtIndex]);
+
+  const virtualizer = useVirtualizer({
+    count: indices.length,
+    getItemKey,
+    getScrollElement,
+    estimateSize: () => VIRTUALIZATION.ITEM_HEIGHT + VIRTUALIZATION.GAP,
+    overscan: VIRTUALIZATION.OVERSCAN,
+  });
+
+  return { scrollContainerRef, virtualizer, getFlagAtIndex };
+}
 
 // Dev Server Mode Component
 function DevServerFlagList() {
   const { state, setOverride, clearOverride } = useDevServerContext();
-  const { reloadOnFlagChangeIsEnabled } = useToolbarState();
+  const { reloadOnFlagChangeIsEnabled, includeDeprecatedFlags } = useToolbarState();
   const { searchTerms } = useTabSearchContext();
   const searchTerm = useMemo(() => searchTerms['flags'] || '', [searchTerms]);
   const { activeFilters } = useSubtabFilters('flags');
   const { isStarred } = useStarredFlags();
   const analytics = useAnalytics();
-
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const getScrollElement = useCallback(() => scrollContainerRef.current, []);
 
   // Get all flags
   const allFlags = useMemo(() => Object.values(state.flags) as EnhancedFlag[], [state.flags]);
@@ -44,8 +68,14 @@ function DevServerFlagList() {
       isOverridden: flag.isOverridden,
       type: flag.type,
       availableVariations: flag.availableVariations,
+      deprecated: flag.deprecated,
     }));
   }, [allFlags]);
+
+  const lifecycleEligibleCount = useMemo(
+    () => countLifecycleEligibleFlags(normalizedFlags, includeDeprecatedFlags),
+    [normalizedFlags, includeDeprecatedFlags],
+  );
 
   // Filter flags based on search term and active filters
   const filteredFlagIndices = useMemo(() => {
@@ -84,12 +114,15 @@ function DevServerFlagList() {
     return result;
   }, [normalizedFlags, searchTerm, activeFilters, isStarred]);
 
-  const virtualizer = useVirtualizer({
-    count: filteredFlagIndices.length,
-    getScrollElement,
-    estimateSize: () => VIRTUALIZATION.ITEM_HEIGHT + VIRTUALIZATION.GAP,
-    overscan: VIRTUALIZATION.OVERSCAN,
-  });
+  const lifecycleFilteredIndices = useMemo(
+    () => filterIndicesByLifecycle(filteredFlagIndices, normalizedFlags, includeDeprecatedFlags),
+    [filteredFlagIndices, normalizedFlags, includeDeprecatedFlags],
+  );
+
+  const { scrollContainerRef, virtualizer, getFlagAtIndex } = useFlagVirtualizer(
+    normalizedFlags,
+    lifecycleFilteredIndices,
+  );
 
   const handleHeightChange = useCallback(
     (index: number, height: number) => {
@@ -128,12 +161,11 @@ function DevServerFlagList() {
     [clearOverride, analytics, reloadOnFlagChangeIsEnabled],
   );
 
-  // Calculate stats
-  const totalFlags = normalizedFlags.length;
-  const filteredCount = filteredFlagIndices.length;
-  const isFiltered = searchTerm || !activeFilters.has('all');
+  // Calculate stats (denominator = flags in scope for current lifecycle toggles, not raw API count)
+  const filteredCount = lifecycleFilteredIndices.length;
+  const statsLabel = `${filteredCount} of ${lifecycleEligibleCount} flags`;
 
-  if (filteredFlagIndices.length === 0 && !searchTerm && activeFilters.has('all')) {
+  if (normalizedFlags.length === 0) {
     return (
       <GenericHelpText
         title="No feature flags found"
@@ -146,9 +178,23 @@ function DevServerFlagList() {
     return (
       <div className={styles.container}>
         <div className={styles.statsHeader}>
-          <span className={styles.statsText}>0 of {totalFlags} flags</span>
+          <span className={styles.statsText}>0 of {lifecycleEligibleCount} flags</span>
         </div>
         <GenericHelpText title="No matching flags" subtitle="Try adjusting your search or filters" />
+      </div>
+    );
+  }
+
+  if (lifecycleFilteredIndices.length === 0 && filteredFlagIndices.length > 0) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.statsHeader}>
+          <span className={styles.statsText}>0 of {lifecycleEligibleCount} flags</span>
+        </div>
+        <GenericHelpText
+          title="No live flags match"
+          subtitle="Turn on “Include deprecated” in Filters to see those flags"
+        />
       </div>
     );
   }
@@ -156,9 +202,7 @@ function DevServerFlagList() {
   return (
     <div className={styles.container}>
       <div className={styles.statsHeader}>
-        <span className={styles.statsText}>
-          {isFiltered ? `${filteredCount} of ${totalFlags} flags` : `${totalFlags} flags`}
-        </span>
+        <span className={styles.statsText}>{statsLabel}</span>
       </div>
       <div
         ref={scrollContainerRef}
@@ -175,11 +219,7 @@ function DevServerFlagList() {
           }}
         >
           {virtualizer.getVirtualItems().map((virtualItem) => {
-            const flagIndex = filteredFlagIndices[virtualItem.index];
-            if (flagIndex === undefined) return null;
-
-            const normalizedFlag = normalizedFlags[flagIndex];
-
+            const normalizedFlag = getFlagAtIndex(virtualItem.index);
             if (!normalizedFlag) return null;
 
             return (
@@ -213,15 +253,12 @@ function DevServerFlagList() {
 // SDK Mode Component
 function SdkFlagList() {
   const { flags, setOverride, removeOverride } = useFlagSdkOverrideContext();
-  const { reloadOnFlagChangeIsEnabled } = useToolbarState();
+  const { reloadOnFlagChangeIsEnabled, includeDeprecatedFlags } = useToolbarState();
   const { searchTerms } = useTabSearchContext();
   const searchTerm = useMemo(() => searchTerms['flags'] || '', [searchTerms]);
   const { activeFilters } = useSubtabFilters('flags');
   const { isStarred } = useStarredFlags();
   const analytics = useAnalytics();
-
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const getScrollElement = useCallback(() => scrollContainerRef.current, []);
 
   // Get all flags
   const allFlags = useMemo(() => Object.values(flags) as LocalFlag[], [flags]);
@@ -235,8 +272,14 @@ function SdkFlagList() {
       isOverridden: flag.isOverridden,
       type: flag.type,
       availableVariations: flag.availableVariations,
+      deprecated: flag.deprecated,
     }));
   }, [allFlags]);
+
+  const lifecycleEligibleCount = useMemo(
+    () => countLifecycleEligibleFlags(normalizedFlags, includeDeprecatedFlags),
+    [normalizedFlags, includeDeprecatedFlags],
+  );
 
   // Filter flags based on search term and active filters
   const filteredFlagIndices = useMemo(() => {
@@ -275,12 +318,15 @@ function SdkFlagList() {
     return result;
   }, [normalizedFlags, searchTerm, activeFilters, isStarred]);
 
-  const virtualizer = useVirtualizer({
-    count: filteredFlagIndices.length,
-    getScrollElement,
-    estimateSize: () => VIRTUALIZATION.ITEM_HEIGHT + VIRTUALIZATION.GAP,
-    overscan: VIRTUALIZATION.OVERSCAN,
-  });
+  const lifecycleFilteredIndices = useMemo(
+    () => filterIndicesByLifecycle(filteredFlagIndices, normalizedFlags, includeDeprecatedFlags),
+    [filteredFlagIndices, normalizedFlags, includeDeprecatedFlags],
+  );
+
+  const { scrollContainerRef, virtualizer, getFlagAtIndex } = useFlagVirtualizer(
+    normalizedFlags,
+    lifecycleFilteredIndices,
+  );
 
   const handleOverride = useCallback(
     (flagKey: string, value: any) => {
@@ -319,12 +365,11 @@ function SdkFlagList() {
     [virtualizer],
   );
 
-  // Calculate stats
-  const totalFlags = normalizedFlags.length;
-  const filteredCount = filteredFlagIndices.length;
-  const isFiltered = searchTerm || !activeFilters.has('all');
+  // Calculate stats (denominator = flags in scope for current lifecycle toggles)
+  const filteredCount = lifecycleFilteredIndices.length;
+  const statsLabel = `${filteredCount} of ${lifecycleEligibleCount} flags`;
 
-  if (filteredFlagIndices.length === 0 && !searchTerm && activeFilters.has('all')) {
+  if (normalizedFlags.length === 0) {
     return (
       <GenericHelpText
         title="No feature flags found"
@@ -337,9 +382,23 @@ function SdkFlagList() {
     return (
       <div className={styles.container}>
         <div className={styles.statsHeader}>
-          <span className={styles.statsText}>0 of {totalFlags} flags</span>
+          <span className={styles.statsText}>0 of {lifecycleEligibleCount} flags</span>
         </div>
         <GenericHelpText title="No matching flags" subtitle="Try adjusting your search or filters" />
+      </div>
+    );
+  }
+
+  if (lifecycleFilteredIndices.length === 0 && filteredFlagIndices.length > 0) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.statsHeader}>
+          <span className={styles.statsText}>0 of {lifecycleEligibleCount} flags</span>
+        </div>
+        <GenericHelpText
+          title="No live flags match"
+          subtitle="Turn on “Include deprecated” in Filters to see those flags"
+        />
       </div>
     );
   }
@@ -347,9 +406,7 @@ function SdkFlagList() {
   return (
     <div className={styles.container}>
       <div className={styles.statsHeader}>
-        <span className={styles.statsText}>
-          {isFiltered ? `${filteredCount} of ${totalFlags} flags` : `${totalFlags} flags`}
-        </span>
+        <span className={styles.statsText}>{statsLabel}</span>
       </div>
       <div
         ref={scrollContainerRef}
@@ -366,11 +423,7 @@ function SdkFlagList() {
           }}
         >
           {virtualizer.getVirtualItems().map((virtualItem) => {
-            const flagIndex = filteredFlagIndices[virtualItem.index];
-            if (flagIndex === undefined) return null;
-
-            const normalizedFlag = normalizedFlags[flagIndex];
-
+            const normalizedFlag = getFlagAtIndex(virtualItem.index);
             if (!normalizedFlag) return null;
 
             return (

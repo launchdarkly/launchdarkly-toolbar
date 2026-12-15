@@ -191,6 +191,13 @@ export class ToolbarAnalytics {
     });
   }
 
+  trackIncludeDeprecatedFlagsChange(enabled: boolean): void {
+    this.track(EVENTS.FILTER_CHANGED, {
+      filter: 'lifecycle_deprecated',
+      action: enabled ? 'selected' : 'deselected',
+    });
+  }
+
   /**
    * Track opening a flag deeplink
    */

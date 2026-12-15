@@ -22,7 +22,16 @@ vi.mock('motion/react', () => ({
 vi.mock('../../ui/Toolbar/context/telemetry/AnalyticsProvider', () => ({
   useAnalytics: vi.fn().mockReturnValue({
     trackFilterChange: vi.fn(),
+    trackIncludeDeprecatedFlagsChange: vi.fn(),
   }),
+}));
+
+vi.mock('../../ui/Toolbar/context/state/ToolbarStateProvider', () => ({
+  useToolbarState: vi.fn(() => ({
+    includeDeprecatedFlags: false,
+    handleToggleIncludeDeprecatedFlags: vi.fn(),
+    resetFlagLifecycleFilters: vi.fn(),
+  })),
 }));
 
 describe('FilterButton', () => {
@@ -63,6 +72,8 @@ describe('FilterButton', () => {
     expect(screen.getByText('All')).toBeInTheDocument();
     expect(screen.getByText('Overrides')).toBeInTheDocument();
     expect(screen.getByText('Starred')).toBeInTheDocument();
+    expect(screen.getByText('Flag lifecycle')).toBeInTheDocument();
+    expect(screen.getByText('Include deprecated')).toBeInTheDocument();
   });
 
   it('should toggle filter when option is clicked', () => {

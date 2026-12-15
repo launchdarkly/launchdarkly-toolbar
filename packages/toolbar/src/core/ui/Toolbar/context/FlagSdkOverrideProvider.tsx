@@ -10,6 +10,7 @@ interface LocalFlag {
   isOverridden: boolean;
   type: 'boolean' | 'multivariate' | 'string' | 'number' | 'object';
   availableVariations: ApiVariation[];
+  deprecated: boolean;
 }
 
 interface FlagSdkOverrideContextType {
@@ -84,6 +85,7 @@ export function FlagSdkOverrideProvider({ children, flagOverridePlugin }: FlagSd
           isOverridden: flagKey in overrides,
           type: determineFlagType(apiFlag?.variations || [], currentValue),
           availableVariations: apiFlag?.variations || [],
+          deprecated: apiFlag?.deprecated ?? false,
         };
       });
 

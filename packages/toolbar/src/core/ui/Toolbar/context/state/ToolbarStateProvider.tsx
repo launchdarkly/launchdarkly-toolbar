@@ -21,6 +21,8 @@ import {
   loadToolbarAutoCollapse,
   loadReloadOnFlagChange,
   saveReloadOnFlagChange,
+  loadIncludeDeprecatedFlags,
+  saveIncludeDeprecatedFlags,
 } from '../../utils/localStorage';
 
 export interface ToolbarStateContextValue {
@@ -37,6 +39,7 @@ export interface ToolbarStateContextValue {
   isOptedInToAnalytics: boolean;
   isOptedInToEnhancedAnalytics: boolean;
   isOptedInToSessionReplay: boolean;
+  includeDeprecatedFlags: boolean;
 
   // Refs
   toolbarRef: React.RefObject<HTMLDivElement | null>;
@@ -48,6 +51,8 @@ export interface ToolbarStateContextValue {
   handleToggleReloadOnFlagChange: () => void;
   handleToggleAutoCollapse: () => void;
   handleCircleClick: () => void;
+  handleToggleIncludeDeprecatedFlags: () => void;
+  resetFlagLifecycleFilters: () => void;
   setIsAnimating: Dispatch<SetStateAction<boolean>>;
   setSearchIsExpanded: Dispatch<SetStateAction<boolean>>;
   handleToggleAnalyticsOptOut: (enabled: boolean) => void;
@@ -76,6 +81,7 @@ export function ToolbarStateProvider({ children, domId, devServerUrl }: ToolbarS
   const [searchIsExpanded, setSearchIsExpanded] = useState(false);
   const [reloadOnFlagChangeIsEnabled, enableReloadOnFlagChange] = useState(() => loadReloadOnFlagChange());
   const [isAutoCollapseEnabled, setAutoCollapse] = useState(() => loadToolbarAutoCollapse());
+  const [includeDeprecatedFlags, setIncludeDeprecatedFlags] = useState(() => loadIncludeDeprecatedFlags());
   const [mode] = useState<ToolbarMode>(() => getToolbarMode(devServerUrl));
 
   // Refs
@@ -154,6 +160,19 @@ export function ToolbarStateProvider({ children, domId, devServerUrl }: ToolbarS
     });
   }, []);
 
+  const handleToggleIncludeDeprecatedFlags = useCallback(() => {
+    setIncludeDeprecatedFlags((prev) => {
+      const newValue = !prev;
+      saveIncludeDeprecatedFlags(newValue);
+      return newValue;
+    });
+  }, []);
+
+  const resetFlagLifecycleFilters = useCallback(() => {
+    saveIncludeDeprecatedFlags(false);
+    setIncludeDeprecatedFlags(false);
+  }, []);
+
   const handleCircleClick = useCallback(() => {
     if (!isExpanded) {
       setIsExpanded(true);
@@ -207,6 +226,7 @@ export function ToolbarStateProvider({ children, domId, devServerUrl }: ToolbarS
       isOptedInToAnalytics: analyticsPreferences.isOptedInToAnalytics,
       isOptedInToEnhancedAnalytics: analyticsPreferences.isOptedInToEnhancedAnalytics,
       isOptedInToSessionReplay: analyticsPreferences.isOptedInToSessionReplay,
+      includeDeprecatedFlags,
 
       // Refs
       toolbarRef,
@@ -218,6 +238,8 @@ export function ToolbarStateProvider({ children, domId, devServerUrl }: ToolbarS
       handleToggleReloadOnFlagChange,
       handleToggleAutoCollapse,
       handleCircleClick,
+      handleToggleIncludeDeprecatedFlags,
+      resetFlagLifecycleFilters,
       setIsAnimating,
       setSearchIsExpanded,
       handleToggleAnalyticsOptOut: analyticsPreferences.handleToggleAnalyticsOptOut,
@@ -232,6 +254,7 @@ export function ToolbarStateProvider({ children, domId, devServerUrl }: ToolbarS
       slideDirection,
       reloadOnFlagChangeIsEnabled,
       isAutoCollapseEnabled,
+      includeDeprecatedFlags,
       mode,
       analyticsPreferences,
       handleTabChange,
@@ -240,6 +263,8 @@ export function ToolbarStateProvider({ children, domId, devServerUrl }: ToolbarS
       handleToggleReloadOnFlagChange,
       handleToggleAutoCollapse,
       handleCircleClick,
+      handleToggleIncludeDeprecatedFlags,
+      resetFlagLifecycleFilters,
     ],
   );
 
