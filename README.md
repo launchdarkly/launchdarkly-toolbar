@@ -19,7 +19,7 @@ This is a monorepo containing the following packages:
 
 ## Quickstart
 
-For usage instructions and API documentation, read the [toolbar package README](./packages/toolbar/README.md) and the [LaunchDarkly documentation](https://launchdarkly.com/docs/home/getting-started/dev-toolbar).
+For usage instructions and API documentation, read the [toolbar package README](./packages/toolbar/README.md) and the [LaunchDarkly documentation](https://launchdarkly.com/docs/home/getting-started/dev-toolbar?utm_source=github&utm_medium=sdk_readme&utm_campaign=devrel&utm_term=dev_toolbar&utm_content=launchdarkly_toolbar_readme).
 
 ## Development
 

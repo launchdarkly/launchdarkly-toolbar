@@ -585,7 +585,7 @@ Apache-2.0
 
 ## Links
 
-- [Documentation](https://launchdarkly.com/docs/home/getting-started/dev-toolbar)
+- [Documentation](https://launchdarkly.com/docs/home/getting-started/dev-toolbar?utm_source=github&utm_medium=sdk_readme&utm_campaign=devrel&utm_term=dev_toolbar&utm_content=launchdarkly_toolbar_readme)
 - [GitHub Repository](https://github.com/launchdarkly/launchdarkly-toolbar)
 - [npm Package](https://www.npmjs.com/package/@launchdarkly/toolbar)
 - [Issue Tracker](https://github.com/launchdarkly/launchdarkly-toolbar/issues)

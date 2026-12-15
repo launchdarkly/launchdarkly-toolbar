@@ -6,7 +6,7 @@ The LaunchDarkly Toolbar **in Dev Server Mode** requires a LaunchDarkly CLI dev 
 
 ## 1. Install the LaunchDarkly CLI
 
-Follow the official installation instructions at: [LaunchDarkly CLI installation guide](https://launchdarkly.com/docs/home/getting-started/ldcli#installation)
+Follow the official installation instructions at: [LaunchDarkly CLI installation guide](https://launchdarkly.com/docs/home/getting-started/ldcli?utm_source=github&utm_medium=sdk_readme&utm_campaign=devrel&utm_term=dev_toolbar&utm_content=launchdarkly_toolbar_docs#installation)
 
 ## 2. Configure the CLI
 
@@ -20,7 +20,7 @@ ldcli config --set base-uri https://app.launchdarkly.com
 
 ## 3. Authenticate with LaunchDarkly
 
-Follow the official authentication instructions at: [LaunchDarkly CLI authentication guide](https://launchdarkly.com/docs/home/getting-started/ldcli#authentication)
+Follow the official authentication instructions at: [LaunchDarkly CLI authentication guide](https://launchdarkly.com/docs/home/getting-started/ldcli?utm_source=github&utm_medium=sdk_readme&utm_campaign=devrel&utm_term=dev_toolbar&utm_content=launchdarkly_toolbar_docs#authentication)
 
 ## 4. Add Projects to Dev Server
 
