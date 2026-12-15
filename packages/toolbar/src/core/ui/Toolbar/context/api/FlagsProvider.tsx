@@ -6,6 +6,7 @@ import { useProjectContext } from './ProjectProvider';
 
 interface FlagsContextType {
   flags: ApiFlag[];
+  loadedProjectKey: string | null;
   loading: boolean;
   getProjectFlags: (projectKey: string) => Promise<FlagsResponse>;
   resetFlags: () => void;
@@ -82,14 +83,19 @@ export const FlagsProvider = ({ children }: { children: React.ReactNode }) => {
     let isMounted = true;
     setLoading(true);
     setFlags([]);
-    getProjectFlags(projectKey).then((response) => {
-      if (isMounted) {
+    getProjectFlags(projectKey)
+      .then((response) => {
+        if (!isMounted) return;
         setFlags(response?.items ?? []);
         setLoadedProjectKey(projectKey);
         setHasInitialLoad(true);
         setLoading(false);
-      }
-    });
+      })
+      .catch((error: unknown) => {
+        if (!isMounted) return;
+        console.error('Error loading flags:', error);
+        setLoading(false);
+      });
 
     return () => {
       isMounted = false;
@@ -97,7 +103,7 @@ export const FlagsProvider = ({ children }: { children: React.ReactNode }) => {
   }, [projectKey, authenticated, apiReady, getProjectFlags, hasInitialLoad, loadedProjectKey]);
 
   return (
-    <FlagsContext.Provider value={{ flags, loading, getProjectFlags, resetFlags, refreshFlags }}>
+    <FlagsContext.Provider value={{ flags, loadedProjectKey, loading, getProjectFlags, resetFlags, refreshFlags }}>
       {children}
     </FlagsContext.Provider>
   );

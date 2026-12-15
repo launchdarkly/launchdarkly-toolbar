@@ -1,10 +1,10 @@
 import { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { FC, ReactNode } from 'react';
-import { DevServerClient, DevServerProjectResponse } from '../../../services/DevServerClient';
+import { DevServerClient } from '../../../services/DevServerClient';
 import { FlagStateManager } from '../../../services/FlagStateManager';
 import { LdToolbarConfig, ToolbarState } from '../../../types/devServer';
 import { useFlagsContext } from './api/FlagsProvider';
-import { useApi, useProjectContext } from './api';
+import { useApi, useAuthContext, useProjectContext } from './api';
 import { useContextsContext } from './api/ContextsProvider';
 import { getStableContextId } from '../utils/context';
 
@@ -33,7 +33,9 @@ export interface DevServerProviderProps {
 }
 
 export const DevServerProvider: FC<DevServerProviderProps> = ({ children, config }) => {
-  const { getProjectFlags } = useFlagsContext();
+  const { onError } = config;
+  const { flags: initialFlags, loadedProjectKey, getProjectFlags } = useFlagsContext();
+  const { authenticated } = useAuthContext();
   const { projectKey, getProjects } = useProjectContext();
   const { apiReady } = useApi();
   const contextsApi = useContextsContext();
@@ -50,9 +52,7 @@ export const DevServerProvider: FC<DevServerProviderProps> = ({ children, config
     };
   });
 
-  // Track the last sync timestamp from dev server to detect changes
-  // Using a ref to avoid triggering re-renders and effect loops when this value changes
-  const lastDevServerSyncRef = useRef<number>(0);
+  const lastDevServerSyncRef = useRef<{ projectKey: string; timestamp: number } | null>(null);
 
   // Track the last known dev server context
   const lastDevServerContextRef = useRef<any>(null);
@@ -62,9 +62,6 @@ export const DevServerProvider: FC<DevServerProviderProps> = ({ children, config
 
   // Prevent overlapping syncs (polling + initial load can otherwise stack requests)
   const isSyncInFlightRef = useRef(false);
-
-  // Keep the latest dev-server project data so we can re-derive flags after API metadata arrives
-  const lastProjectDataRef = useRef<DevServerProjectResponse | null>(null);
 
   // Avoid starting multiple API metadata requests at once
   const isApiFlagsFetchInFlightRef = useRef(false);
@@ -85,6 +82,12 @@ export const DevServerProvider: FC<DevServerProviderProps> = ({ children, config
     return null;
   }, [devServerClient]);
 
+  useEffect(() => {
+    if (flagStateManager && loadedProjectKey === projectKey) {
+      flagStateManager.setInitialApiFlags(initialFlags);
+    }
+  }, [flagStateManager, loadedProjectKey, projectKey, initialFlags]);
+
   // Helper: Extract error message from unknown error
   const getErrorMessage = useCallback((error: unknown): string => {
     return error instanceof Error ? error.message : 'Unknown error';
@@ -94,7 +97,7 @@ export const DevServerProvider: FC<DevServerProviderProps> = ({ children, config
   const handleError = useCallback(
     (error: unknown, updateConnectionStatus = true) => {
       const errorMessage = getErrorMessage(error);
-      config.onError?.(errorMessage);
+      onError?.(errorMessage);
       setToolbarState((prev) => ({
         ...prev,
         ...(updateConnectionStatus && { connectionStatus: 'error' as const }),
@@ -102,7 +105,7 @@ export const DevServerProvider: FC<DevServerProviderProps> = ({ children, config
         isLoading: false,
       }));
     },
-    [config, getErrorMessage],
+    [onError, getErrorMessage],
   );
 
   // Helper: Check if flagStateManager is available, handle error if not
@@ -168,18 +171,7 @@ export const DevServerProvider: FC<DevServerProviderProps> = ({ children, config
     syncToDevServer();
   }, [activeContext, devServerClient, projectKey]);
 
-  /**
-   * Load and sync flags from dev server and API using progressive enhancement.
-   *
-   * PERFORMANCE STRATEGY:
-   * 1. Immediately fetch lightweight dev server data (excludes availableVariations for speed)
-   * 2. Render flags immediately with basic info (values, overrides)
-   * 3. Asynchronously fetch API metadata (names, descriptions) in background
-   * 4. Re-derive and update flags when metadata arrives
-   *
-   * Only fetches from API if dev server data has changed (based on _lastSyncedFromSource timestamp)
-   * Set forceApiRefresh=true to always fetch from API (useful for manual refresh)
-   */
+  // FlagsProvider handles initial metadata. Only a later source change or manual sync needs a fresh request.
   const syncFlags = useCallback(
     async (forceApiRefresh = false) => {
       if (!devServerClient || !flagStateManager || !projectKey) {
@@ -200,10 +192,10 @@ export const DevServerProvider: FC<DevServerProviderProps> = ({ children, config
           includeAvailableVariations: false,
         });
 
-        lastProjectDataRef.current = projectData;
-
-        // Check if dev server data has changed since last sync
-        const devServerDataChanged = projectData._lastSyncedFromSource !== lastDevServerSyncRef.current;
+        const previous = lastDevServerSyncRef.current;
+        const timestamp = projectData._lastSyncedFromSource;
+        const devServerDataChanged = previous?.projectKey === projectKey && previous.timestamp !== timestamp;
+        lastDevServerSyncRef.current = { projectKey, timestamp };
 
         // Check if dev server context has changed and update toolbar
         if (projectData.context) {
@@ -246,37 +238,24 @@ export const DevServerProvider: FC<DevServerProviderProps> = ({ children, config
           isLoading: false,
         }));
 
-        // Update last sync timestamp immediately so polling can be cheap
-        if (forceApiRefresh || lastDevServerSyncRef.current === 0 || devServerDataChanged) {
-          lastDevServerSyncRef.current = projectData._lastSyncedFromSource;
-        }
-
-        // Fetch API flag metadata (names, etc.) in the background when available.
-        // This can be slow (iframe/API) and shouldn't block flag rendering.
-        const shouldFetchApiFlags = forceApiRefresh || lastDevServerSyncRef.current === 0 || devServerDataChanged;
-        if (shouldFetchApiFlags && apiReady && !isApiFlagsFetchInFlightRef.current) {
+        if (
+          (forceApiRefresh || devServerDataChanged) &&
+          authenticated &&
+          apiReady &&
+          !isApiFlagsFetchInFlightRef.current
+        ) {
           isApiFlagsFetchInFlightRef.current = true;
           void (async () => {
             try {
               const apiFlags = await getProjectFlags(projectKey);
               flagStateManager.setApiFlags(apiFlags.items);
-
-              const latestProjectData = lastProjectDataRef.current;
-              if (latestProjectData) {
-                const updatedFlags = flagStateManager.getEnhancedFlagsFromDevServerData(latestProjectData);
-                setToolbarState((prev) => ({
-                  ...prev,
-                  flags: updatedFlags,
-                  lastSyncTime: Date.now(),
-                }));
-              }
             } catch (error) {
               // Log API metadata fetch failures, but don't fail hard since flags are already
               // rendered with basic info. This is a non-critical enhancement.
               const errorMessage = getErrorMessage(error);
               console.error('Failed to fetch API flags metadata:', errorMessage);
               // Optionally notify consumer, but don't update connection status
-              config.onError?.(errorMessage);
+              onError?.(errorMessage);
             } finally {
               isApiFlagsFetchInFlightRef.current = false;
             }
@@ -286,7 +265,18 @@ export const DevServerProvider: FC<DevServerProviderProps> = ({ children, config
         isSyncInFlightRef.current = false;
       }
     },
-    [devServerClient, flagStateManager, projectKey, getProjectFlags, apiReady, setContext, addOrUpdateStoredContext],
+    [
+      devServerClient,
+      flagStateManager,
+      projectKey,
+      getProjectFlags,
+      getErrorMessage,
+      onError,
+      authenticated,
+      apiReady,
+      setContext,
+      addOrUpdateStoredContext,
+    ],
   );
 
   const initializeProjectSelection = useCallback(async () => {
@@ -394,7 +384,6 @@ export const DevServerProvider: FC<DevServerProviderProps> = ({ children, config
     config.devServerUrl,
     projectKey,
     initializeProjectSelection,
-    getProjectFlags,
     syncFlags,
     handleError,
   ]);
