@@ -69,7 +69,8 @@
       "postcss@8": "^8.5.18",
       "rollup@4": "^4.59.0",
       "source-map-js@1": "^1.2.2",
-      "ws@8": "^8.21.0"
+      "ws@8": "^8.21.0",
+      "@vanilla-extract/css@1.18.0>css-what": "8.1.0"
     }
   },
   "lint-staged": {
