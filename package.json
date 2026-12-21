@@ -29,7 +29,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.11.1",
-    "@playwright/test": "^1.58.1",
+    "@playwright/test": "^1.64.1",
     "@types/node": "^25.3.0",
     "http-server": "^14.1.1",
     "husky": "^9.1.7",
@@ -59,6 +59,7 @@
       "flatted": "^3.4.2",
       "follow-redirects@1": "^1.16.0",
       "@joshwooding/vite-plugin-react-docgen-typescript@0.7.0>glob": "14.0.6",
+      "@storybook/react-docgen-typescript-plugin@1.0.1>flat-cache": "4.0.1",
       "immutable@4": "^4.3.9",
       "minimatch@10": "^10.2.3",
       "minimatch@3": "^3.1.3",
